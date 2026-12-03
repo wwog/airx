@@ -267,8 +267,44 @@ impl ResponsesStreamAccumulator {
                     summary[index].text = event.text;
                 }
             }
+            ResponsesEvent::ReasoningTextDelta(event) => {
+                let state =
+                    self.items
+                        .entry(event.output_index)
+                        .or_insert_with(|| ItemState::Reasoning {
+                            id: Some(event.item_id.clone()),
+                            summary: Vec::new(),
+                            encrypted_content: None,
+                            extensions: Extensions::new(),
+                        });
+                if let ItemState::Reasoning { summary, .. } = state {
+                    while summary.len() <= event.content_index as usize {
+                        summary.push(ReasoningSummary::text(""));
+                    }
+                    summary[event.content_index as usize].text.push_str(&event.delta);
+                }
+            }
+            ResponsesEvent::ReasoningTextDone(event) => {
+                let state =
+                    self.items
+                        .entry(event.output_index)
+                        .or_insert_with(|| ItemState::Reasoning {
+                            id: Some(event.item_id.clone()),
+                            summary: Vec::new(),
+                            encrypted_content: None,
+                            extensions: Extensions::new(),
+                        });
+                if let ItemState::Reasoning { summary, .. } = state {
+                    while summary.len() <= event.content_index as usize {
+                        summary.push(ReasoningSummary::text(""));
+                    }
+                    summary[event.content_index as usize].text = event.text;
+                }
+            }
             ResponsesEvent::ContentPartAdded(_)
             | ResponsesEvent::ContentPartDone(_)
+            | ResponsesEvent::ReasoningSummaryPartAdded(_)
+            | ResponsesEvent::ReasoningSummaryPartDone(_)
             | ResponsesEvent::ServerToolCall(_)
             | ResponsesEvent::InProgress(_) => {}
             ResponsesEvent::FunctionCallArgumentsDelta(event) => {

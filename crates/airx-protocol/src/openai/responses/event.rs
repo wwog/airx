@@ -3,6 +3,8 @@
 //! 未知事件保留为 `Unknown(Value)`：Provider 新增事件类型时不会导致解码失败。
 
 use airx_core::json::Extensions;
+
+use super::common::ReasoningSummary;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
@@ -27,6 +29,14 @@ pub enum ResponsesEvent {
     ReasoningSummaryTextDelta(ReasoningSummaryDelta),
     /// `response.reasoning_summary_text.done`
     ReasoningSummaryTextDone(ReasoningSummaryDone),
+    /// `response.reasoning_text.delta`（原始 reasoning 文本）
+    ReasoningTextDelta(ReasoningTextDelta),
+    /// `response.reasoning_text.done`
+    ReasoningTextDone(ReasoningTextDone),
+    /// `response.reasoning_summary_part.added`
+    ReasoningSummaryPartAdded(ReasoningSummaryPartAdded),
+    /// `response.reasoning_summary_part.done`
+    ReasoningSummaryPartDone(ReasoningSummaryPartDone),
     /// 服务端工具调用生命周期事件（web_search / file_search / code_interpreter / image_generation / mcp）。
     ServerToolCall(ServerToolCallEvent),
     /// `response.output_item.added`
@@ -85,6 +95,14 @@ impl<'de> Deserialize<'de> for ResponsesEvent {
             }
             "response.reasoning_summary_text.done" => {
                 parse!(ReasoningSummaryDone, ReasoningSummaryTextDone)
+            }
+            "response.reasoning_text.delta" => parse!(ReasoningTextDelta, ReasoningTextDelta),
+            "response.reasoning_text.done" => parse!(ReasoningTextDone, ReasoningTextDone),
+            "response.reasoning_summary_part.added" => {
+                parse!(ReasoningSummaryPartAdded, ReasoningSummaryPartAdded)
+            }
+            "response.reasoning_summary_part.done" => {
+                parse!(ReasoningSummaryPartDone, ReasoningSummaryPartDone)
             }
             "response.output_item.added" => parse!(OutputItemAdded, OutputItemAdded),
             "response.output_item.done" => parse!(OutputItemDone, OutputItemDone),
@@ -241,6 +259,90 @@ pub struct ReasoningSummaryDone {
     pub summary_index: u32,
     /// 完整摘要文本。
     pub text: String,
+    /// 序号。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence_number: Option<u64>,
+    /// 未识别的扩展字段。
+    #[serde(flatten)]
+    pub extensions: Extensions,
+}
+
+/// `response.reasoning_text.delta`。
+///
+/// 与 summary 不同，这是模型原始的 reasoning 文本（部分模型 / 网关返回）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReasoningTextDelta {
+    /// item ID。
+    pub item_id: String,
+    /// 输出序号。
+    pub output_index: u32,
+    /// 内容序号。
+    #[serde(default)]
+    pub content_index: u32,
+    /// 文本增量。
+    pub delta: String,
+    /// 序号。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence_number: Option<u64>,
+    /// 未识别的扩展字段。
+    #[serde(flatten)]
+    pub extensions: Extensions,
+}
+
+/// `response.reasoning_text.done`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReasoningTextDone {
+    /// item ID。
+    pub item_id: String,
+    /// 输出序号。
+    pub output_index: u32,
+    /// 内容序号。
+    #[serde(default)]
+    pub content_index: u32,
+    /// 完整文本。
+    pub text: String,
+    /// 序号。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence_number: Option<u64>,
+    /// 未识别的扩展字段。
+    #[serde(flatten)]
+    pub extensions: Extensions,
+}
+
+/// `response.reasoning_summary_part.added`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReasoningSummaryPartAdded {
+    /// item ID。
+    pub item_id: String,
+    /// 输出序号。
+    pub output_index: u32,
+    /// 摘要序号。
+    #[serde(default)]
+    pub summary_index: u32,
+    /// 新增的片段。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<ReasoningSummary>,
+    /// 序号。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence_number: Option<u64>,
+    /// 未识别的扩展字段。
+    #[serde(flatten)]
+    pub extensions: Extensions,
+}
+
+/// `response.reasoning_summary_part.done`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReasoningSummaryPartDone {
+    /// item ID。
+    pub item_id: String,
+    /// 输出序号。
+    pub output_index: u32,
+    /// 摘要序号。
+    #[serde(default)]
+    pub summary_index: u32,
+    /// 片段。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<ReasoningSummary>,
     /// 序号。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence_number: Option<u64>,
@@ -462,6 +564,20 @@ impl Serialize for ResponsesEvent {
                 "response.reasoning_summary_text.done",
                 serde_json::to_value(event),
             ),
+            Self::ReasoningTextDelta(event) => {
+                ("response.reasoning_text.delta", serde_json::to_value(event))
+            }
+            Self::ReasoningTextDone(event) => {
+                ("response.reasoning_text.done", serde_json::to_value(event))
+            }
+            Self::ReasoningSummaryPartAdded(event) => (
+                "response.reasoning_summary_part.added",
+                serde_json::to_value(event),
+            ),
+            Self::ReasoningSummaryPartDone(event) => (
+                "response.reasoning_summary_part.done",
+                serde_json::to_value(event),
+            ),
             Self::ServerToolCall(event) => (event.kind.as_str(), serde_json::to_value(event)),
             Self::OutputItemAdded(event) => {
                 ("response.output_item.added", serde_json::to_value(event))
@@ -524,6 +640,40 @@ mod tests {
         .expect("unknown");
         match unknown {
             ResponsesEvent::Unknown(value) => assert_eq!(value["payload"]["x"], 1),
+            other => panic!("unexpected: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn reasoning_events_are_typed() {
+        let delta: ResponsesEvent = serde_json::from_value(json!({
+            "type": "response.reasoning_text.delta",
+            "item_id": "rs_1",
+            "output_index": 0,
+            "content_index": 0,
+            "delta": "thinking"
+        }))
+        .expect("reasoning text delta");
+        match delta {
+            ResponsesEvent::ReasoningTextDelta(delta) => {
+                assert_eq!(delta.delta, "thinking");
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
+
+        let part: ResponsesEvent = serde_json::from_value(json!({
+            "type": "response.reasoning_summary_part.added",
+            "item_id": "rs_1",
+            "output_index": 0,
+            "summary_index": 0,
+            "part": {"type": "summary_text", "text": ""}
+        }))
+        .expect("summary part added");
+        match part {
+            ResponsesEvent::ReasoningSummaryPartAdded(part) => {
+                assert_eq!(part.summary_index, 0);
+                assert!(part.part.is_some());
+            }
             other => panic!("unexpected: {other:?}"),
         }
     }
